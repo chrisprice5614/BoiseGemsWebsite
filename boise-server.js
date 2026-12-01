@@ -3398,9 +3398,37 @@ function anyFolderOpenToAllMembers() {
   `).get();
 }
 
+/** Full file-manager control: every folder, upload/edit/delete/permissions. */
+function userCanManageFiles(userId) {
+  if (!userId) return false;
+  try {
+    return !!rolesSystem.hasPermission(db, userId, "manage_files");
+  } catch (_) {
+    return false;
+  }
+}
+
+function canManageFiles(req) {
+  return !!(req.user && userCanManageFiles(req.user.userid));
+}
+
+function mustCanManageFiles(req, res, next) {
+  if (!req.user) {
+    if (wantsJson(req)) return res.status(401).json({ ok: false, message: "Unauthorized." });
+    return res.redirect("/");
+  }
+  if (canManageFiles(req)) return next();
+  if (wantsJson(req)) {
+    return res.status(403).json({ ok: false, message: "You do not have permission to manage files." });
+  }
+  return res.status(403).render("message", {
+    message: "You do not have permission to manage files.",
+  });
+}
+
 function mustBeContractedForFiles(req, res, next) {
   if (!req.user) return res.redirect("/");
-  if (req.admin || req.staff) return next();
+  if (req.admin || req.staff || canManageFiles(req)) return next();
   const u = db.prepare(`
     SELECT contractedCorps, contractedIndependent, contractedAffiliate
     FROM users WHERE id = ?
@@ -3413,7 +3441,8 @@ function mustBeContractedForFiles(req, res, next) {
 
 function userCanAccessFilesScope(userRow, scope) {
   if (!userRow) return false;
-  if (userRow.admin || userRow.staff) return true;
+  // Admins, staff accounts, and anyone with manage_files can enter every library
+  if (userRow.admin || userRow.staff || userCanManageFiles(userRow.id)) return true;
   const s = String(scope || "").toLowerCase();
   if (s === "corps") return !!(userRow.contractedCorps || userRow.contractedAffiliate);
   if (s === "indoor") return !!userRow.contractedIndependent;
@@ -3446,7 +3475,7 @@ function folderIsOpenToAllMembers(folderId) {
 
 function userCanBrowseFolder(userRow, chain) {
   if (!userRow || !chain || !chain.length) return false;
-  if (userRow.admin || userRow.staff) return true;
+  if (userRow.admin || userRow.staff || userCanManageFiles(userRow.id)) return true;
   const ctx = deriveFolderContext(chain);
   if (userCanAccessFilesScope(userRow, ctx.scope)) return true;
   if (folderChainAllowsAllMembers(chain)) return true;
@@ -12496,7 +12525,7 @@ function canUserSeeFileItem(userRow, fileRow) {
   if (fileRow.sensitive) {
     return rolesSystem.hasPermission(db, userRow.id, "download_sensitive_files");
   }
-  if (userRow.admin || userRow.staff) return true;
+  if (userRow.admin || userRow.staff || userCanManageFiles(userRow.id)) return true;
   if (fileRow.allow_noncontracted) return true;
   if (fileRow.folder_id && folderIsOpenToAllMembers(fileRow.folder_id)) return true;
   if (fileRow.allow_corps && userRow.contractedCorps) return true;
@@ -12515,7 +12544,7 @@ app.get("/files", mustBeContractedForFiles, (req, res) => {
     SELECT contractedCorps, contractedIndependent, contractedAffiliate
     FROM users WHERE id = ?
   `).get(req.user.userid);
-  const isStaff = !!(req.admin || req.staff);
+  const manageFiles = canManageFiles(req);
   const openCorps = !!db.prepare(`
     SELECT 1 AS ok FROM file_folders
     WHERE COALESCE(allow_all_members, 0) = 1 AND LOWER(scope) = 'corps'
@@ -12526,9 +12555,10 @@ app.get("/files", mustBeContractedForFiles, (req, res) => {
     WHERE COALESCE(allow_all_members, 0) = 1 AND LOWER(scope) = 'indoor'
     LIMIT 1
   `).get();
+  const staffBrowse = !!(req.admin || req.staff || manageFiles);
   res.render("files-root", {
-    showCorps: isStaff || !!(u && (u.contractedCorps || u.contractedAffiliate)) || openCorps,
-    showIndependent: isStaff || !!(u && u.contractedIndependent) || openIndependent,
+    showCorps: staffBrowse || !!(u && (u.contractedCorps || u.contractedAffiliate)) || openCorps,
+    showIndependent: staffBrowse || !!(u && u.contractedIndependent) || openIndependent,
     filesYear: getCurrentSeasonYear(),
   });
 });
@@ -12552,7 +12582,7 @@ app.get("/files/folder/:id", mustBeContractedForFiles, (req, res) => {
 
   const hasScope = userCanAccessFilesScope(userRow, ctx.scope);
   const folderOpenToAll = folderChainAllowsAllMembers(chain);
-  const canManage = !!(req.admin || req.staff);
+  const canManage = canManageFiles(req);
 
   let subfolders = db.prepare(`
     SELECT * FROM file_folders
@@ -12635,7 +12665,7 @@ app.get("/files/folder/:id/search", mustBeContractedForFiles, (req, res) => {
   if (!userCanBrowseFolder(userRow, chain)) {
     return res.status(403).json({ ok: false, message: "Forbidden." });
   }
-  const canManage = !!(req.admin || req.staff);
+  const canManage = canManageFiles(req);
   const hasScope = userCanAccessFilesScope(userRow, ctx.scope);
   const folderOpenToAll = folderChainAllowsAllMembers(chain);
   if (!q) return res.json({ ok: true, folders: [], files: [] });
@@ -12686,7 +12716,7 @@ app.get("/files/folder/:id/search", mustBeContractedForFiles, (req, res) => {
 });
 
 // Create a new subfolder under a section or existing folder
-app.post("/files/folder/:id/new-folder", mustBeStaffOrAdmin, (req, res) => {
+app.post("/files/folder/:id/new-folder", mustCanManageFiles, (req, res) => {
   const parentId = parseInt(req.params.id, 10);
   const name = String(req.body.name || "").trim();
   if (!name) {
@@ -12720,7 +12750,7 @@ app.post("/files/folder/:id/new-folder", mustBeStaffOrAdmin, (req, res) => {
   res.redirect(`/files/folder/${parent.id}`);
 });
 
-app.post("/files/folder/:id/upload", mustBeStaffOrAdmin, filesUpload.array("files", 20), async (req, res) => {
+app.post("/files/folder/:id/upload", mustCanManageFiles, filesUpload.array("files", 20), async (req, res) => {
   const folderId = parseInt(req.params.id, 10);
   const chain = getFolderWithAncestors(folderId);
   if (!chain) {
@@ -12833,7 +12863,7 @@ app.post("/files/folder/:id/upload", mustBeStaffOrAdmin, filesUpload.array("file
   res.redirect(`/files/folder/${folder.id}`);
 });
 
-app.post("/files/item/:id/rename", mustBeStaffOrAdmin, (req, res) => {
+app.post("/files/item/:id/rename", mustCanManageFiles, (req, res) => {
   const id = parseInt(req.params.id, 10);
   const rawTitle = String(req.body.title || "").trim();
   if (!rawTitle) return res.status(400).json({ ok: false, message: "Title is required." });
@@ -12850,7 +12880,7 @@ app.post("/files/item/:id/rename", mustBeStaffOrAdmin, (req, res) => {
   });
 });
 
-app.post("/files/item/:id/permissions", mustBeStaffOrAdmin, (req, res) => {
+app.post("/files/item/:id/permissions", mustCanManageFiles, (req, res) => {
   const id = parseInt(req.params.id, 10);
   const row = db.prepare("SELECT * FROM file_items WHERE id = ?").get(id);
   if (!row) return res.status(404).json({ ok: false, message: "File not found." });
@@ -12866,7 +12896,7 @@ app.post("/files/item/:id/permissions", mustBeStaffOrAdmin, (req, res) => {
   return res.json({ ok: true, ...flags });
 });
 
-app.post("/files/item/:id/delete", mustBeStaffOrAdmin, (req, res) => {
+app.post("/files/item/:id/delete", mustCanManageFiles, (req, res) => {
   const id = parseInt(req.params.id, 10);
   const row = db.prepare("SELECT * FROM file_items WHERE id = ?").get(id);
   if (!row) {
@@ -12904,7 +12934,7 @@ function deleteFolderRecursive(folderId) {
   db.prepare("DELETE FROM file_folders WHERE id = ?").run(folderId);
 }
 
-app.post("/files/folder/:id/allow-all-members", mustBeStaffOrAdmin, (req, res) => {
+app.post("/files/folder/:id/allow-all-members", mustCanManageFiles, (req, res) => {
   const id = parseInt(req.params.id, 10);
   const row = db.prepare("SELECT * FROM file_folders WHERE id = ?").get(id);
   if (!row) return res.status(404).json({ ok: false, message: "Folder not found." });
@@ -12918,7 +12948,7 @@ app.post("/files/folder/:id/allow-all-members", mustBeStaffOrAdmin, (req, res) =
   return res.json({ ok: true, id, allow_all_members: allow ? 1 : 0 });
 });
 
-app.post("/files/folder/:id/delete", mustBeStaffOrAdmin, (req, res) => {
+app.post("/files/folder/:id/delete", mustCanManageFiles, (req, res) => {
   const id = parseInt(req.params.id, 10);
   const row = db.prepare("SELECT * FROM file_folders WHERE id = ?").get(id);
   if (!row) {
@@ -12946,7 +12976,7 @@ app.post("/files/folder/:id/delete", mustBeStaffOrAdmin, (req, res) => {
   return res.redirect(`/files/folder/${parentId}`);
 });
 
-app.post("/files/folder/:id/notify", mustBeStaffOrAdmin, async (req, res) => {
+app.post("/files/folder/:id/notify", mustCanManageFiles, async (req, res) => {
   const folderId = parseInt(req.params.id, 10);
   const chain = getFolderWithAncestors(folderId);
   if (!chain) {
@@ -13048,7 +13078,7 @@ app.get("/files/:scope/:year", mustBeContractedForFiles, (req, res) => {
   }
 
   const userRow = db.prepare("SELECT * FROM users WHERE id = ?").get(req.user.userid);
-  const canManage = !!(req.admin || req.staff);
+  const canManage = canManageFiles(req);
   const hasScope = userCanAccessFilesScope(userRow, scope);
   const yearFolder = db.prepare(`
     SELECT * FROM file_folders
@@ -14032,13 +14062,27 @@ app.get("/api/mobile/files/folder/:id", mobileAuth, (req, res) => {
     if (!folder) return res.status(404).json({ ok: false, message: "Folder not found" });
     const subfolders = db.prepare("SELECT * FROM file_folders WHERE parent_id = ? ORDER BY name COLLATE NOCASE").all(folderId);
     const userRow = db.prepare("SELECT * FROM users WHERE id = ?").get(req.user.userid);
-    const canManage = !!(req.admin || req.staff);
+    const canManage = canManageFiles(req);
+    const chain = getFolderWithAncestors(folderId);
+    if (!userCanBrowseFolder(userRow, chain || [folder])) {
+      return res.status(403).json({ ok: false, message: "Forbidden" });
+    }
+    let visibleSubfolders = subfolders;
+    if (!canManage && !userCanAccessFilesScope(userRow, folder.scope)) {
+      const folderOpenToAll = folderChainAllowsAllMembers(chain);
+      visibleSubfolders = subfolders.filter((f) =>
+        folderOpenToAll ||
+        Number(f.allow_all_members) === 1 ||
+        folderTreeAllowsAllMembers(f.id)
+      );
+    }
     const rawFiles = db.prepare("SELECT * FROM file_items WHERE folder_id = ? ORDER BY created_at DESC").all(folderId);
+    const folderOpenToAll = folderChainAllowsAllMembers(chain);
     const files = rawFiles.filter(f => {
       if (f.sensitive) return canUserSeeFileItem(userRow, f);
-      return canManage || canUserSeeFileItem(userRow, f);
+      return canManage || folderOpenToAll || canUserSeeFileItem(userRow, f);
     });
-    return res.json({ ok: true, folder, subfolders, files });
+    return res.json({ ok: true, folder, subfolders: visibleSubfolders, files, canManage });
   } catch (e) {
     return res.status(500).json({ ok: false, message: "Server error" });
   }

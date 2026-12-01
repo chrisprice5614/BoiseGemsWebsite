@@ -675,8 +675,16 @@
           box.style.top = (f.y * 100) + "%";
           box.style.width = (f.w * 100) + "%";
           box.style.height = (f.h * 100) + "%";
-          var input = document.createElement("input");
-          input.type = f.type === "date" ? "date" : "text";
+          // Textarea keeps typed text top-aligned in tall boxes; <input> vertically centers.
+          var input;
+          if (f.type === "date") {
+            input = document.createElement("input");
+            input.type = "date";
+          } else {
+            input = document.createElement("textarea");
+            input.rows = 1;
+            input.wrap = "off";
+          }
           input.name = "fld_" + f.id;
           input.dataset.fieldId = f.id;
           input.placeholder = f.label || (f.type === "signature" ? "Type your name to sign" : "Type here");

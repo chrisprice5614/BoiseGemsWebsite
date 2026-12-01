@@ -1065,6 +1065,14 @@
     openUploadModal(Array.prototype.slice.call(filePicker.files));
   });
 
+  document.querySelectorAll("[data-files-action]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var action = btn.dataset.filesAction;
+      if (action === "upload") return pickUpload();
+      if (action === "create-folder") return createFolder();
+    });
+  });
+
   if (ctx) {
     ctx.addEventListener("click", function (e) {
       e.stopPropagation();

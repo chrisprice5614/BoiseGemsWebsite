@@ -31,6 +31,16 @@
       <% } %>
     </div>
     <div class="files-drive__toolbar">
+      <% if (canManage) { %>
+      <button type="button" class="files-drive__action-btn" data-files-action="upload">
+        <ion-icon name="cloud-upload-outline" aria-hidden="true"></ion-icon>
+        Upload file(s)
+      </button>
+      <button type="button" class="files-drive__action-btn" data-files-action="create-folder">
+        <ion-icon name="folder-outline" aria-hidden="true"></ion-icon>
+        Add Folder
+      </button>
+      <% } %>
       <label class="files-drive__sort-label" for="filesSort">Sort</label>
       <select id="filesSort" class="files-drive__sort">
         <option value="az">A-Z</option>

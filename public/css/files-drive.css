@@ -123,6 +123,34 @@ body.files-drive-page {
   color: #fff;
 }
 
+.files-drive__action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 2px solid var(--secondary-color, #60437d);
+  background: var(--secondary-color, #60437d);
+  color: #fff;
+  padding: 8px 14px;
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+  --bevel: 8px;
+  clip-path: var(--bevel-clip);
+}
+
+.files-drive__action-btn ion-icon {
+  font-size: 1.1rem;
+}
+
+.files-drive__action-btn:hover {
+  filter: brightness(1.08);
+}
+
+.files-drive__action-btn:focus-visible {
+  outline: 2px solid #c9a8ef;
+  outline-offset: 2px;
+}
+
 .files-drive__items {
   min-height: 120px;
 }

@@ -4013,6 +4013,73 @@ function saveContractPdfEnsemble(ensemble, file, fieldsRaw) {
   }
 }
 
+/** Move/resize only: keep ids/types/labels; update x/y/w/h/page. Never touches the PDF file. */
+function applyContractFieldLayoutOnly(ensemble, fieldsRaw) {
+  const latest = getLatestContractPdf(ensemble);
+  if (!latest) return { ok: false, message: "No contract PDF on file." };
+
+  let existing = [];
+  try {
+    const parsed = JSON.parse(String(latest.fields_json || "[]"));
+    existing = Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    existing = [];
+  }
+
+  let incoming = [];
+  try {
+    const parsed = JSON.parse(String(fieldsRaw || "[]"));
+    incoming = Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return { ok: false, message: "Invalid field layout payload." };
+  }
+
+  if (incoming.length !== existing.length) {
+    return { ok: false, message: "Field count changed — layout save refused to protect the contract." };
+  }
+
+  const byId = new Map();
+  for (const f of incoming) {
+    if (!f || f.id == null) continue;
+    byId.set(String(f.id), f);
+  }
+  if (byId.size !== existing.length) {
+    return { ok: false, message: "Field ids do not match — layout save refused." };
+  }
+
+  const clamp01 = (n, fallback) => {
+    const v = Number(n);
+    if (!Number.isFinite(v)) return fallback;
+    return Math.min(1, Math.max(0, v));
+  };
+
+  const next = existing.map((old) => {
+    const move = byId.get(String(old.id));
+    if (!move) {
+      throw new Error("missing field");
+    }
+    const w = Math.max(0.02, clamp01(move.w, old.w));
+    const h = Math.max(0.015, clamp01(move.h, old.h));
+    const x = clamp01(move.x, old.x);
+    const y = clamp01(move.y, old.y);
+    const page = Math.max(1, Math.floor(Number(move.page) || Number(old.page) || 1));
+    return {
+      ...old,
+      page,
+      x: Math.min(1 - w, x),
+      y: Math.min(1 - h, y),
+      w,
+      h,
+    };
+  });
+
+  db.prepare("UPDATE contractPdfs SET fields_json = ? WHERE id = ?").run(
+    JSON.stringify(next),
+    latest.id
+  );
+  return { ok: true };
+}
+
 function getRequiredFormsForUser(userId) {
   const user = db.prepare(`
     SELECT id, contractedCorps, contractedIndependent, contractedAffiliate, staff, admin
@@ -11308,10 +11375,12 @@ app.get("/staff/new", mustBeAdmin, (req, res) => {
 });
 
 app.get("/contracts-admin", mustBeAdmin, (req, res) => {
+  const email = String((req.user && req.user.email) || "").toLowerCase();
   res.render("contracts-admin", {
     corpsContract: getLatestContractPdf("corps"),
     independentContract: getLatestContractPdf("independent"),
     affiliateContract: getLatestContractPdf("affiliate"),
+    canAdjustLayout: email === "chris@chrispricemusic.net",
   });
 });
 
@@ -11354,6 +11423,39 @@ app.post(
     return res.redirect("/contracts-admin");
   }
 );
+
+/** Chris-only: move/resize existing contract fields without replacing the PDF or deleting fields. */
+app.get("/contracts-admin/layout/:ensemble", mustBeChrisOnly, (req, res) => {
+  const ensemble = String(req.params.ensemble || "").toLowerCase();
+  if (!CONTRACT_ENSEMBLE_LABELS[ensemble]) {
+    return res.redirect("/contracts-admin");
+  }
+  return res.render("contracts-admin-layout", {
+    ensemble,
+    label: CONTRACT_ENSEMBLE_LABELS[ensemble],
+    contract: getLatestContractPdf(ensemble),
+  });
+});
+
+app.post("/contracts-admin/layout/:ensemble", mustBeChrisOnly, (req, res) => {
+  const ensemble = String(req.params.ensemble || "").toLowerCase();
+  if (!CONTRACT_ENSEMBLE_LABELS[ensemble]) {
+    return res.redirect("/contracts-admin");
+  }
+  try {
+    const result = applyContractFieldLayoutOnly(ensemble, req.body.fields_json);
+    if (!result.ok) {
+      req.session.flashMessage = result.message || "Could not save field layout.";
+      return res.redirect(`/contracts-admin/layout/${ensemble}`);
+    }
+    req.session.flashMessage = `${CONTRACT_ENSEMBLE_LABELS[ensemble]} field positions saved (PDF unchanged).`;
+    return res.redirect("/contracts-admin");
+  } catch (err) {
+    console.error("contract layout save failed:", err);
+    req.session.flashMessage = "Could not save field layout.";
+    return res.redirect(`/contracts-admin/layout/${ensemble}`);
+  }
+});
 
 const csvEscape = (value) => {
   if (value === null || value === undefined) return '""';

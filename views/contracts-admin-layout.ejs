@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Adjust <%= label %> field layout - Boise Gems</title>
+  <%- include("includes/head") %>
+  <link rel="stylesheet" href="/css/form-wizard.css">
+</head>
+<body>
+<header><%- include("includes/header") %></header>
+<main class="form-wizard">
+  <div style="margin:12px;">
+    <p style="margin:0 0 8px;"><a href="/contracts-admin">← Back to contracts</a></p>
+    <h1>Adjust <%= label %> field layout</h1>
+    <p>
+      Drag fields to move them, or resize from the edges. Use arrow keys for fine nudges
+      (hold Shift for smaller steps). This only updates field positions — the PDF and
+      field list are not changed or replaced.
+    </p>
+
+    <% if (!(contract && contract.pdf_path)) { %>
+      <div class="form-panel">
+        <p>No PDF on file for this ensemble yet. Upload one from the full contract editor first.</p>
+      </div>
+    <% } else { %>
+    <form id="contractLayoutForm" action="/contracts-admin/layout/<%= ensemble %>" method="POST" class="form-panel">
+      <input type="hidden" name="fields_json" id="fieldsJson" value="[]">
+
+      <p><strong>PDF:</strong>
+        <a href="<%= contract.pdf_path %>" target="_blank" rel="noopener">Open current PDF</a>
+        (read-only — positions only)
+      </p>
+
+      <div class="fw-pdf-shell" style="margin-top:16px;">
+        <div class="fw-pdf-layout">
+          <div class="fw-pdf-pages" id="contractPdfPages">
+            <p style="text-align:center;padding:24px;color:#6b5585;margin:0;">Loading…</p>
+          </div>
+        </div>
+      </div>
+      <div class="fw-field-list" id="contractFieldList"></div>
+
+      <div style="text-align:center;margin:24px 0 8px;">
+        <button type="submit">Save field positions</button>
+      </div>
+    </form>
+    <% } %>
+  </div>
+</main>
+<footer><%- include("includes/footer") %></footer>
+<% if (contract && contract.pdf_path) { %>
+<script>
+  window.__CONTRACT_LAYOUT_BOOT__ = {
+    pdfUrl: <%- JSON.stringify(contract.pdf_path) %>,
+    fields: <%- (contract.fields_json) || "[]" %>
+  };
+</script>
+<script type="module" src="/js/form-wizard.js"></script>
+<script type="module">
+  const boot = window.__CONTRACT_LAYOUT_BOOT__ || { pdfUrl: "", fields: [] };
+  function start() {
+    if (!window.FormWizardPlacer) {
+      setTimeout(start, 40);
+      return;
+    }
+    const placer = window.FormWizardPlacer.createPlacer({
+      pagesEl: document.getElementById("contractPdfPages"),
+      listEl: document.getElementById("contractFieldList"),
+      fieldsInput: document.getElementById("fieldsJson"),
+      initialFields: Array.isArray(boot.fields) ? boot.fields : [],
+      layoutOnly: true,
+    });
+    if (boot.pdfUrl) placer.renderPdfFromUrl(boot.pdfUrl);
+    document.getElementById("contractLayoutForm").addEventListener("submit", function () {
+      document.getElementById("fieldsJson").value = JSON.stringify(placer.getFields());
+    });
+  }
+  start();
+</script>
+<% } %>
+</body>
+</html>

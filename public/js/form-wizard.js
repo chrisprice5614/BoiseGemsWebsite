@@ -64,6 +64,7 @@
     var toolsEl = opts.toolsEl;
     var listEl = opts.listEl;
     var fieldsInput = opts.fieldsInput;
+    var layoutOnly = !!opts.layoutOnly;
     var fields = Array.isArray(opts.initialFields) ? opts.initialFields.slice() : [];
     var activeType = "text";
     var placing = false;
@@ -124,7 +125,9 @@
     function renderList() {
       if (!listEl) return;
       if (!fields.length) {
-        listEl.innerHTML = "<p style='margin:0;color:#6b5585;'>No boxes yet. Tap the PDF where people should type or sign.</p>";
+        listEl.innerHTML = layoutOnly
+          ? "<p style='margin:0;color:#6b5585;'>No fields on this contract.</p>"
+          : "<p style='margin:0;color:#6b5585;'>No boxes yet. Tap the PDF where people should type or sign.</p>";
         return;
       }
       listEl.innerHTML = fields.map(function (f) {
@@ -132,7 +135,9 @@
           '<div class="fw-field-list__item" data-id="' + f.id + '">' +
             "<div><strong>" + escapeHtml(f.label || typeLabel(f.type)) + "</strong>" +
             " <span style='opacity:.7'>(page " + f.page + ")</span></div>" +
-            '<button type="button" class="form-wizard__secondary" data-remove="' + f.id + '">Remove</button>' +
+            (layoutOnly
+              ? ""
+              : '<button type="button" class="form-wizard__secondary" data-remove="' + f.id + '">Remove</button>') +
           "</div>"
         );
       }).join("");
@@ -213,6 +218,7 @@
     }
 
     function deleteField(id) {
+      if (layoutOnly) return;
       fields = fields.filter(function (f) { return f.id !== id; });
       if (selectedId === id) selectedId = null;
       hideFieldCtx();
@@ -260,7 +266,7 @@
         overlay.onclick = function (e) {
           if (e.target.closest(".fw-field")) return;
           hideFieldCtx();
-          if (!placing) return;
+          if (layoutOnly || !placing) return;
           var pageEl = overlay.closest(".fw-page");
           var rect = overlay.getBoundingClientRect();
           var x = (e.clientX - rect.left) / rect.width;
@@ -290,6 +296,7 @@
           e.stopPropagation();
           selectedId = box.dataset.id;
           paintOverlays();
+          if (layoutOnly) return;
           showFieldCtx(e.clientX, e.clientY, box.dataset.id);
         };
       });
@@ -470,7 +477,7 @@
       updatePlaceUi();
     }
 
-    if (toolsEl) {
+    if (toolsEl && !layoutOnly) {
       toolsEl.addEventListener("click", function (e) {
         var btn = e.target.closest("[data-field-type]");
         if (!btn) return;
@@ -478,15 +485,31 @@
       });
       updatePlaceUi();
     }
+    if (layoutOnly && toolsEl) {
+      toolsEl.hidden = true;
+      clearPlacing();
+    }
 
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && placing) clearPlacing();
+      if (!layoutOnly || !selectedId) return;
+      var field = fields.find(function (f) { return f.id === selectedId; });
+      if (!field) return;
+      var step = e.shiftKey ? 0.002 : 0.005;
+      var moved = false;
+      if (e.key === "ArrowLeft") { field.x = Math.max(0, field.x - step); moved = true; }
+      if (e.key === "ArrowRight") { field.x = Math.min(1 - field.w, field.x + step); moved = true; }
+      if (e.key === "ArrowUp") { field.y = Math.max(0, field.y - step); moved = true; }
+      if (e.key === "ArrowDown") { field.y = Math.min(1 - field.h, field.y + step); moved = true; }
+      if (!moved) return;
+      e.preventDefault();
+      paintOverlays();
     });
 
     if (listEl) {
       listEl.addEventListener("click", function (e) {
         var btn = e.target.closest("[data-remove]");
-        if (!btn) return;
+        if (!btn || layoutOnly) return;
         var id = btn.getAttribute("data-remove");
         fields = fields.filter(function (f) { return f.id !== id; });
         if (selectedId === id) selectedId = null;
@@ -494,7 +517,7 @@
       });
     }
 
-    if (fileInput) {
+    if (fileInput && !layoutOnly) {
       fileInput.addEventListener("change", function () {
         var file = fileInput.files && fileInput.files[0];
         if (!file) return;
@@ -673,6 +696,35 @@
           overlay.appendChild(box);
         });
       }
+
+      // Tab / Shift+Tab moves between fillable PDF fields in reading order.
+      var tabbable = Array.prototype.slice.call(
+        pagesEl.querySelectorAll("[data-field-id]:not([readonly])")
+      );
+      tabbable.sort(function (a, b) {
+        var pa = Number((a.closest(".fw-page") || {}).getAttribute("data-page") || 0);
+        var pb = Number((b.closest(".fw-page") || {}).getAttribute("data-page") || 0);
+        if (pa !== pb) return pa - pb;
+        var ra = a.getBoundingClientRect();
+        var rb = b.getBoundingClientRect();
+        if (Math.abs(ra.top - rb.top) > 8) return ra.top - rb.top;
+        return ra.left - rb.left;
+      });
+      pagesEl.addEventListener("keydown", function (e) {
+        if (e.key !== "Tab" || !tabbable.length) return;
+        var active = document.activeElement;
+        var idx = tabbable.indexOf(active);
+        if (idx < 0) return;
+        // Stay in reading order between PDF fields; leave at the ends for the footer form.
+        if (e.shiftKey && idx === 0) return;
+        if (!e.shiftKey && idx === tabbable.length - 1) return;
+        e.preventDefault();
+        var next = tabbable[e.shiftKey ? idx - 1 : idx + 1];
+        next.focus();
+        if (typeof next.select === "function" && next.type !== "date") {
+          try { next.select(); } catch (_) {}
+        }
+      });
     }
 
     if (signForm) {

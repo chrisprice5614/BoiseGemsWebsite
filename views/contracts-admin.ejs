@@ -49,7 +49,12 @@
             <p style="margin:0; color:#888;"><i>No PDF uploaded yet.</i></p>
           <% } %>
         </div>
-        <a href="/contracts-admin/edit/<%= c.key %>"><button type="button">Edit</button></a>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <a href="/contracts-admin/edit/<%= c.key %>"><button type="button">Edit</button></a>
+          <% if (typeof canAdjustLayout !== "undefined" && canAdjustLayout && c.row && c.row.pdf_path) { %>
+          <a href="/contracts-admin/layout/<%= c.key %>"><button type="button">Adjust field layout</button></a>
+          <% } %>
+        </div>
       </div>
     <% }) %>
   </div>

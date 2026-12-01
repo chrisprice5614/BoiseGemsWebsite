@@ -404,16 +404,40 @@
 
 .ff-field-box {
   position: absolute;
-  border: 2px solid #2a6df4;
-  background: rgba(255, 255, 255, 0.92);
+  /* Chrome at ~10% so PDF print shows through until hover/focus */
+  border: 2px solid rgba(42, 109, 244, 0.1);
+  background: rgba(255, 255, 255, 0.1);
   box-sizing: border-box;
   padding: 0;
   overflow: hidden;
-  /* Match editor .fw-field box model so fill/test lines up with layout. */
+  transition: border-color 0.12s ease, background-color 0.12s ease;
 }
 
-.ff-field-box.is-signature { border-color: #c1272d; }
-.ff-field-box.is-date { border-color: #0f7a4a; }
+.ff-field-box.is-signature {
+  border-color: rgba(193, 39, 45, 0.1);
+}
+
+.ff-field-box.is-date {
+  border-color: rgba(15, 122, 74, 0.1);
+}
+
+.ff-field-box:hover,
+.ff-field-box:focus-within {
+  border-color: #2a6df4;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.ff-field-box.is-signature:hover,
+.ff-field-box.is-signature:focus-within {
+  border-color: #c1272d;
+  background: rgba(255, 245, 245, 0.92);
+}
+
+.ff-field-box.is-date:hover,
+.ff-field-box.is-date:focus-within {
+  border-color: #0f7a4a;
+  background: rgba(245, 255, 248, 0.92);
+}
 
 /* Beat site-wide input rules (margin-top: 12px, padding, shadows) that
    were shoving typed text ~halfway down each field box. */
@@ -431,6 +455,8 @@
   padding: 1px 4px !important;
   font-size: 13px !important;
   line-height: 1.15 !important;
+  color: #1a0e2a !important;
+  caret-color: #1a0e2a !important;
   background: transparent !important;
   box-shadow: none !important;
   box-sizing: border-box !important;
@@ -438,6 +464,21 @@
   min-width: 0 !important;
   resize: none !important;
   overflow: hidden !important;
+  /* Typed value stays fully opaque even when the box chrome is faint */
+  opacity: 1 !important;
+}
+
+.ff-field-box input::placeholder,
+.ff-field-box textarea::placeholder {
+  color: rgba(26, 14, 42, 0.1);
+  opacity: 1;
+}
+
+.ff-field-box:hover input::placeholder,
+.ff-field-box:hover textarea::placeholder,
+.ff-field-box:focus-within input::placeholder,
+.ff-field-box:focus-within textarea::placeholder {
+  color: rgba(26, 14, 42, 0.45);
 }
 
 .ff-field-box input:hover,
@@ -457,13 +498,19 @@
 }
 
 .ff-field-box.is-locked {
+  border-color: rgba(90, 107, 79, 0.1);
+  background: rgba(232, 245, 233, 0.1);
+}
+
+.ff-field-box.is-locked:hover,
+.ff-field-box.is-locked:focus-within {
   border-color: #5a6b4f;
   background: rgba(232, 245, 233, 0.95);
 }
 
 .ff-field-box.is-locked input,
 .ff-field-box.is-locked textarea {
-  color: #1f3320;
+  color: #1f3320 !important;
   cursor: not-allowed;
 }
 

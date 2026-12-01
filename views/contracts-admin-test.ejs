@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Test <%= label %> contract - Boise Gems</title>
+  <%- include("includes/head") %>
+  <link rel="stylesheet" href="/css/form-wizard.css">
+</head>
+<body>
+<header><%- include("includes/header") %></header>
+<main>
+  <div class="form-fill form-fill--test-preview" id="formFillRoot"
+       <% if (contract && contract.pdf_path && contractFields && contractFields.length) { %>
+       data-pdf="<%= contract.pdf_path %>"
+       data-fields='<%- JSON.stringify(contractFields).replace(/'/g, "&#39;") %>'
+       data-prefill="{}"
+       data-test-preview="1"
+       <% } %>
+       style="max-width:none;">
+    <p style="margin:0 0 12px;"><a href="/contracts-admin">← Back to contracts</a></p>
+
+    <div class="form-fill__intro">
+      <h1 style="text-align:center;margin:0 0 8px;">Test <%= label %> contract</h1>
+      <p style="text-align:center;color:#6b5585;margin:0;">
+        Preview only — same render scale and field positions as the layout editor. Nothing is saved or signed.
+      </p>
+      <p style="text-align:center;margin:10px 0 0;">
+        <a href="/contracts-admin/layout/<%= ensemble %>">Adjust field layout</a>
+      </p>
+    </div>
+
+    <% if (!(contract && contract.pdf_path)) { %>
+      <div class="ff-panel"><p>No PDF on file for this ensemble yet.</p></div>
+    <% } else if (!(contractFields && contractFields.length)) { %>
+      <div class="ff-panel">
+        <p>This contract has no online fields yet. Place fields in the editor first.</p>
+        <p><a href="/contracts-admin/edit/<%= ensemble %>">Open full editor</a></p>
+      </div>
+    <% } else { %>
+      <div class="fw-pdf-shell">
+        <div class="fw-pdf-pages" id="formFillPages"></div>
+      </div>
+
+      <div class="ff-panel">
+        <form id="formFillForm" action="/contracts-admin/test/<%= ensemble %>" method="POST">
+          <input type="hidden" name="field_values" id="fieldValues" value="{}">
+          <p style="text-align:center;color:#6b5585;margin:0 0 12px;">
+            Type in the boxes above to verify placement. Submit only confirms the preview — no contract is created.
+          </p>
+          <div style="text-align:center;">
+            <button type="submit">Looks good (discard test)</button>
+          </div>
+        </form>
+      </div>
+      <script type="module" src="/js/form-wizard.js"></script>
+    <% } %>
+  </div>
+</main>
+<footer><%- include("includes/footer") %></footer>
+</body>
+</html>

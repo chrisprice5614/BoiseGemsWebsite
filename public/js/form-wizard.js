@@ -2,6 +2,8 @@
   "use strict";
 
   var pdfjsLib = null;
+  /** Same scale for edit/layout and fill/test so field % positions match. */
+  var PDF_PAGE_SCALE = 1.2;
 
   function loadPdfJs() {
     if (pdfjsLib) return Promise.resolve(pdfjsLib);
@@ -10,6 +12,24 @@
       pdfjsLib.GlobalWorkerOptions.workerSrc = "/vendor/pdfjs/pdf.worker.min.mjs";
       return pdfjsLib;
     });
+  }
+
+  function appendPdfPage(pagesEl, pageNum, viewport, canvas) {
+    var wrap = document.createElement("div");
+    wrap.className = "fw-page";
+    wrap.setAttribute("data-page", String(pageNum));
+    // Lock layout width to the rendered viewport so the overlay tracks the canvas
+    // even when the shell is narrower than the bitmap (max-width shrink).
+    wrap.style.width = viewport.width + "px";
+    wrap.style.maxWidth = "100%";
+    canvas.style.width = "100%";
+    canvas.style.height = "auto";
+    var overlay = document.createElement("div");
+    overlay.className = "fw-page__overlay";
+    wrap.appendChild(canvas);
+    wrap.appendChild(overlay);
+    pagesEl.appendChild(wrap);
+    return wrap;
   }
 
   function wireAudiencePresets(root) {
@@ -431,18 +451,11 @@
       pagesEl.innerHTML = "";
       for (var p = 1; p <= pdfDoc.numPages; p++) {
         var page = await pdfDoc.getPage(p);
-        var viewport = page.getViewport({ scale: 1.2 });
-        var wrap = document.createElement("div");
-        wrap.className = "fw-page";
-        wrap.setAttribute("data-page", String(p));
+        var viewport = page.getViewport({ scale: PDF_PAGE_SCALE });
         var canvas = document.createElement("canvas");
         canvas.width = viewport.width;
         canvas.height = viewport.height;
-        var overlay = document.createElement("div");
-        overlay.className = "fw-page__overlay";
-        wrap.appendChild(canvas);
-        wrap.appendChild(overlay);
-        pagesEl.appendChild(wrap);
+        appendPdfPage(pagesEl, p, viewport, canvas);
         await page.render({ canvasContext: canvas.getContext("2d"), viewport: viewport }).promise;
       }
       bindOverlayEvents();
@@ -458,18 +471,11 @@
       pagesEl.innerHTML = "";
       for (var p = 1; p <= pdfDoc.numPages; p++) {
         var page = await pdfDoc.getPage(p);
-        var viewport = page.getViewport({ scale: 1.2 });
-        var wrap = document.createElement("div");
-        wrap.className = "fw-page";
-        wrap.setAttribute("data-page", String(p));
+        var viewport = page.getViewport({ scale: PDF_PAGE_SCALE });
         var canvas = document.createElement("canvas");
         canvas.width = viewport.width;
         canvas.height = viewport.height;
-        var overlay = document.createElement("div");
-        overlay.className = "fw-page__overlay";
-        wrap.appendChild(canvas);
-        wrap.appendChild(overlay);
-        pagesEl.appendChild(wrap);
+        appendPdfPage(pagesEl, p, viewport, canvas);
         await page.render({ canvasContext: canvas.getContext("2d"), viewport: viewport }).promise;
       }
       bindOverlayEvents();
@@ -652,19 +658,13 @@
       pagesEl.innerHTML = "";
       for (var p = 1; p <= doc.numPages; p++) {
         var page = await doc.getPage(p);
-        var viewport = page.getViewport({ scale: 1.15 });
-        var wrap = document.createElement("div");
-        wrap.className = "fw-page";
-        wrap.setAttribute("data-page", String(p));
+        var viewport = page.getViewport({ scale: PDF_PAGE_SCALE });
         var canvas = document.createElement("canvas");
         canvas.width = viewport.width;
         canvas.height = viewport.height;
-        var overlay = document.createElement("div");
-        overlay.className = "fw-page__overlay";
-        wrap.appendChild(canvas);
-        wrap.appendChild(overlay);
-        pagesEl.appendChild(wrap);
+        var wrap = appendPdfPage(pagesEl, p, viewport, canvas);
         await page.render({ canvasContext: canvas.getContext("2d"), viewport: viewport }).promise;
+        var overlay = wrap.querySelector(".fw-page__overlay");
 
         fields.filter(function (f) { return Number(f.page) === p; }).forEach(function (f) {
           var box = document.createElement("div");

@@ -261,17 +261,22 @@
   box-shadow: 0 8px 28px rgba(40, 20, 60, 0.15);
   background: #fff;
   line-height: 0;
+  max-width: 100%;
 }
 
 .fw-page canvas {
   display: block;
-  max-width: 100%;
+  width: 100%;
   height: auto;
+  vertical-align: top;
 }
 
 .fw-page__overlay {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .fw-field {
@@ -402,7 +407,8 @@
   border: 2px solid #2a6df4;
   background: rgba(255, 255, 255, 0.92);
   box-sizing: border-box;
-  padding: 2px;
+  padding: 0;
+  /* Match editor .fw-field box model so fill/test lines up with layout. */
 }
 
 .ff-field-box.is-signature { border-color: #c1272d; }

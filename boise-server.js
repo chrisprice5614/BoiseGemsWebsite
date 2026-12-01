@@ -11457,6 +11457,30 @@ app.post("/contracts-admin/layout/:ensemble", mustBeChrisOnly, (req, res) => {
   }
 });
 
+/** Chris-only: live fill preview using the same field coords as the layout editor. */
+app.get("/contracts-admin/test/:ensemble", mustBeChrisOnly, (req, res) => {
+  const ensemble = String(req.params.ensemble || "").toLowerCase();
+  if (!CONTRACT_ENSEMBLE_LABELS[ensemble]) {
+    return res.redirect("/contracts-admin");
+  }
+  const contract = getLatestContractPdf(ensemble);
+  return res.render("contracts-admin-test", {
+    ensemble,
+    label: CONTRACT_ENSEMBLE_LABELS[ensemble],
+    contract,
+    contractFields: parseContractFields(contract),
+  });
+});
+
+app.post("/contracts-admin/test/:ensemble", mustBeChrisOnly, (req, res) => {
+  const ensemble = String(req.params.ensemble || "").toLowerCase();
+  if (!CONTRACT_ENSEMBLE_LABELS[ensemble]) {
+    return res.redirect("/contracts-admin");
+  }
+  req.session.flashMessage = "Test preview only — nothing was saved.";
+  return res.redirect(`/contracts-admin/test/${ensemble}`);
+});
+
 const csvEscape = (value) => {
   if (value === null || value === undefined) return '""';
   const normalized = String(value).replace(/\r?\n/g, " ").replace(/"/g, '""');

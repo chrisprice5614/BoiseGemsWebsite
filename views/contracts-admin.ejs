@@ -53,6 +53,7 @@
           <a href="/contracts-admin/edit/<%= c.key %>"><button type="button">Edit</button></a>
           <% if (typeof canAdjustLayout !== "undefined" && canAdjustLayout && c.row && c.row.pdf_path) { %>
           <a href="/contracts-admin/layout/<%= c.key %>"><button type="button">Adjust field layout</button></a>
+          <a href="/contracts-admin/test/<%= c.key %>"><button type="button">Test contract</button></a>
           <% } %>
         </div>
       </div>

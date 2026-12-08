@@ -1640,6 +1640,16 @@ function markUserContracted(memberId, ensemble, owedAdd = null) {
       db.prepare("UPDATE users SET contractedIndependent = 1, independent_contract_ends_at = ? WHERE id = ?").run(ends, memberId);
     }
   }
+
+  // Auto-place contracted members on the current season roster (admin can edit later).
+  try {
+    if (ensemble === "corps" || ensemble === "independent") {
+      seasonRosterSystem.addUserFromContract(db, memberId, ensemble, getCurrentSeasonYear());
+    }
+  } catch (e) {
+    console.error("season roster auto-add failed:", e && e.message ? e.message : e);
+  }
+
   return ends;
 }
 
@@ -1848,6 +1858,9 @@ function deleteUserAccount(userId, actorId, options = {}) {
     }
     db.prepare("DELETE FROM contractedMembers WHERE user_id = ?").run(uid);
     db.prepare("DELETE FROM permissions WHERE user_id = ?").run(uid);
+    if (tableExists("season_rosters")) {
+      db.prepare("DELETE FROM season_rosters WHERE user_id = ?").run(uid);
+    }
     db.prepare("DELETE FROM contractExtension WHERE user_id = ? OR child_id = ? OR extender = ?").run(uid, uid, uid);
     db.prepare("DELETE FROM pendingContractExtension WHERE member_id = ? OR requested_by = ?").run(uid, uid);
     db.prepare("DELETE FROM rsvp WHERE user_id = ?").run(uid);
@@ -2203,6 +2216,11 @@ function ensureDefaultFolders() {
 
 ensureDefaultFolders();
 seasonRosterSystem.initSeasonRosters(db);
+try {
+  seasonRosterSystem.ensureRosterManagerPermissions(db);
+} catch (e) {
+  console.error("ensureRosterManagerPermissions:", e && e.message ? e.message : e);
+}
 
 function migrateFormsTable(db) {
   // 1) Ensure base table exists (as in your original)
@@ -4300,6 +4318,7 @@ app.get("/admin-portal", mustBeAdmin, (req,res) => {
     merchSettings,
     promoCodes,
     ourHistoryHtml: ourHistoryContent.renderOurHistoryBody(siteSettings.our_history_body_html),
+    staffPerms: staffPermissionMap(req.user.userid),
   });
 })
 
@@ -4832,9 +4851,9 @@ app.post("/member-portal/indoor", mustBeMember, (req, res) => {
   if (rawSection === "" || rawSection === "none") {
     indoorSection = null;
     indoorInstrument = null;
-  } else if (rawSection === "Drumline" || rawSection === "Front Ensemble") {
+  } else if (rawSection === "Drumline" || rawSection === "Front Ensemble" || rawSection === "Visual") {
     indoorSection = rawSection;
-    indoorInstrument = rawInstrument || null; // allow blank instrument text, but saved if provided
+    indoorInstrument = rawInstrument || (rawSection === "Visual" ? "Visual" : null);
   }
 
   db.prepare("UPDATE users SET indoorSection = ?, indoorInstrument = ? WHERE id = ?")
@@ -13250,34 +13269,87 @@ app.get("/files/:scope/:year", mustBeContractedForFiles, (req, res) => {
   });
 });
 
-app.get("/admin/season-roster", mustBeStaffOrAdmin, (req, res) => {
+app.get("/admin/season-roster", mustBeStaffOrAdmin, requirePermission("manage_rosters"), (req, res) => {
+  try { seasonRosterSystem.ensureRosterManagerPermissions(db); } catch (_) {}
   const year = getCurrentSeasonYear();
   const seasons = seasonRosterSystem.getRosterSeasons(year);
   const seasonKey = String(req.query.season || seasons[0].key);
   const activeSeason = seasonRosterSystem.getSeasonByKey(seasonKey, year);
-  const { bySection } = seasonRosterSystem.listRosterForSeason(db, activeSeason.key);
+  const { bySection, sections } = seasonRosterSystem.listRosterForSeason(db, activeSeason.key);
   const allOnRoster = Object.values(bySection).flat().map((e) => e.userId);
-  const eligibleBySection = {};
-  seasonRosterSystem.ROSTER_SECTIONS.forEach((sec) => {
-    eligibleBySection[sec.key] = seasonRosterSystem.listEligibleMembers(db, activeSeason.key, allOnRoster);
-  });
-  const backUrl = req.admin ? "/admin-portal?section=members" : "/member-portal?section=staff";
+  const eligible = seasonRosterSystem.listEligibleMembers(db, activeSeason.key, allOnRoster);
+  const backUrl = req.admin ? "/admin-portal?section=members" : "/staff-portal";
   res.render("admin-season-roster", {
     seasons,
     activeSeason,
-    sections: seasonRosterSystem.ROSTER_SECTIONS,
+    sections,
     rosterBySection: bySection,
-    eligibleBySection,
+    eligible,
     backUrl,
     flashMessage: req.session.flashMessage || null,
   });
   req.session.flashMessage = null;
 });
 
-app.post("/admin/season-roster/add", mustBeStaffOrAdmin, (req, res) => {
-  const seasonKey = String(req.body.season || "2026-corps");
+app.get("/admin/season-roster/view", mustBeStaffOrAdmin, requirePermission("manage_rosters"), (req, res) => {
+  const year = getCurrentSeasonYear();
+  const seasons = seasonRosterSystem.getRosterSeasons(year);
+  const seasonKey = String(req.query.season || seasons[0].key);
+  const activeSeason = seasonRosterSystem.getSeasonByKey(seasonKey, year);
+  const { bySection, sections } = seasonRosterSystem.listRosterForSeason(db, activeSeason.key);
+  res.render("season-roster-view", {
+    seasons,
+    activeSeason,
+    sections,
+    rosterBySection: bySection,
+    editUrl: `/admin/season-roster?season=${encodeURIComponent(activeSeason.key)}`,
+    isAdminPreview: true,
+  });
+});
+
+/** Public roster page (no site nav link yet — intentional). */
+app.get("/roster/:year/:ensemble", (req, res) => {
+  const year = parseInt(req.params.year, 10);
+  const ensemble = String(req.params.ensemble || "").toLowerCase();
+  if (!Number.isFinite(year) || year < 2000 || (ensemble !== "corps" && ensemble !== "independent")) {
+    return renderErrorPage(res, 404, "Roster not found.");
+  }
+  const seasonKey = `${year}-${ensemble}`;
+  const activeSeason = seasonRosterSystem.getSeasonByKey(seasonKey, year);
+  const { bySection, sections } = seasonRosterSystem.listRosterForSeason(db, activeSeason.key);
+  res.render("season-roster-view", {
+    seasons: seasonRosterSystem.getRosterSeasons(year),
+    activeSeason,
+    sections,
+    rosterBySection: bySection,
+    editUrl: null,
+    isAdminPreview: false,
+  });
+});
+
+app.post("/admin/season-roster/add", mustBeStaffOrAdmin, requirePermission("manage_rosters"), (req, res) => {
+  const seasonKey = String(req.body.season || `${getCurrentSeasonYear()}-corps`);
   try {
-    seasonRosterSystem.addRosterEntry(db, seasonKey, req.body.section, req.body.user_id, req.body.position);
+    const userId = Number(req.body.user_id);
+    let section = req.body.section;
+    let instrument = req.body.instrument || req.body.position || "";
+    if ((!section || !String(instrument).trim()) && userId) {
+      const user = db.prepare(`
+        SELECT section, instrument, indoorSection, indoorInstrument FROM users WHERE id = ?
+      `).get(userId);
+      const placement = user
+        ? seasonRosterSystem.mapUserToRosterPlacement(user, seasonRosterSystem.getSeasonByKey(seasonKey).ensemble)
+        : null;
+      if (placement) {
+        if (!section) section = placement.section;
+        if (!String(instrument).trim()) instrument = placement.instrument;
+      }
+    }
+    seasonRosterSystem.addRosterEntry(db, seasonKey, {
+      userId,
+      section,
+      instrument,
+    });
     req.session.flashMessage = "Member added to roster.";
   } catch (e) {
     req.session.flashMessage = e.message || "Could not add member.";
@@ -13285,12 +13357,48 @@ app.post("/admin/season-roster/add", mustBeStaffOrAdmin, (req, res) => {
   res.redirect(`/admin/season-roster?season=${encodeURIComponent(seasonKey)}`);
 });
 
-app.post("/admin/season-roster/:id/update", mustBeStaffOrAdmin, (req, res) => {
-  const seasonKey = String(req.body.season || "2026-corps");
+app.post("/admin/season-roster/add-all-contracted", mustBeStaffOrAdmin, requirePermission("manage_rosters"), (req, res) => {
+  const seasonKey = String(req.body.season || `${getCurrentSeasonYear()}-corps`);
+  try {
+    const result = seasonRosterSystem.addAllContracted(db, seasonKey);
+    const bits = [`Added ${result.added} contracted member${result.added === 1 ? "" : "s"}.`];
+    if (result.skippedExisting) bits.push(`${result.skippedExisting} already on roster.`);
+    if (result.skippedUnmapped) bits.push(`${result.skippedUnmapped} skipped (section/instrument not mapped).`);
+    req.session.flashMessage = bits.join(" ");
+  } catch (e) {
+    req.session.flashMessage = e.message || "Could not add contracted members.";
+  }
+  res.redirect(`/admin/season-roster?season=${encodeURIComponent(seasonKey)}`);
+});
+
+app.post("/admin/season-roster/reorder", mustBeStaffOrAdmin, requirePermission("manage_rosters"), (req, res) => {
+  const seasonKey = String(req.body.season || `${getCurrentSeasonYear()}-corps`);
+  try {
+    let orderedIds = req.body.ordered_ids;
+    if (typeof orderedIds === "string") {
+      try {
+        orderedIds = JSON.parse(orderedIds);
+      } catch (_) {
+        orderedIds = String(orderedIds).split(",").map((s) => s.trim());
+      }
+    }
+    seasonRosterSystem.reorderRosterSection(db, seasonKey, req.body.section, orderedIds);
+    if (wantsJson(req)) return res.json({ ok: true });
+    req.session.flashMessage = "Roster order saved.";
+  } catch (e) {
+    if (wantsJson(req)) return res.status(400).json({ ok: false, message: e.message || "Reorder failed." });
+    req.session.flashMessage = e.message || "Could not reorder roster.";
+  }
+  res.redirect(`/admin/season-roster?season=${encodeURIComponent(seasonKey)}`);
+});
+
+app.post("/admin/season-roster/:id/update", mustBeStaffOrAdmin, requirePermission("manage_rosters"), (req, res) => {
+  const seasonKey = String(req.body.season || `${getCurrentSeasonYear()}-corps`);
   try {
     seasonRosterSystem.updateRosterEntry(db, req.params.id, {
       section: req.body.section,
-      positionLabel: req.body.position,
+      instrument: req.body.instrument || req.body.position,
+      sortOrder: req.body.sort_order,
     });
     req.session.flashMessage = "Roster updated.";
   } catch (e) {
@@ -13299,8 +13407,8 @@ app.post("/admin/season-roster/:id/update", mustBeStaffOrAdmin, (req, res) => {
   res.redirect(`/admin/season-roster?season=${encodeURIComponent(seasonKey)}`);
 });
 
-app.post("/admin/season-roster/:id/delete", mustBeStaffOrAdmin, (req, res) => {
-  const seasonKey = String(req.body.season || "2026-corps");
+app.post("/admin/season-roster/:id/delete", mustBeStaffOrAdmin, requirePermission("manage_rosters"), (req, res) => {
+  const seasonKey = String(req.body.season || `${getCurrentSeasonYear()}-corps`);
   seasonRosterSystem.deleteRosterEntry(db, req.params.id);
   req.session.flashMessage = "Member removed from roster.";
   res.redirect(`/admin/season-roster?season=${encodeURIComponent(seasonKey)}`);

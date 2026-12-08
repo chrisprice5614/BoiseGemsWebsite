@@ -208,7 +208,9 @@
           <a href="/admin/export-member-info" class="pd-action-btn"><ion-icon name="download"></ion-icon> Export Member Info</a>
           <a href="/admin/export-allergies.csv" class="pd-action-btn"><ion-icon name="medkit"></ion-icon> Export Allergy Info</a>
           <a href="/admin/member-view" class="pd-action-btn"><ion-icon name="eye"></ion-icon> Member View</a>
+          <% if (!staffPerms || staffPerms.manage_rosters) { %>
           <a href="/admin/season-roster" class="pd-action-btn"><ion-icon name="people-circle"></ion-icon> Season Roster</a>
+          <% } %>
         </div>
       </div>
     </div>

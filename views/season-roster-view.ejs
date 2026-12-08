@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title><%= activeSeason.label %> Roster | Boise Gems</title>
+  <%- include("includes/head") %>
+  <style>
+    .roster-view {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 24px 16px 72px;
+    }
+    .roster-view__top {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: end;
+      justify-content: space-between;
+      margin-bottom: 28px;
+    }
+    .roster-view__eyebrow {
+      margin: 0 0 6px;
+      font-size: 0.78rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #8a6fad;
+      font-weight: 700;
+    }
+    .roster-view__title {
+      margin: 0;
+      color: var(--secondary-color);
+      font-size: clamp(1.8rem, 3vw, 2.4rem);
+      line-height: 1.1;
+    }
+    .roster-view__sub {
+      margin: 8px 0 0;
+      color: #6b5585;
+      max-width: 42rem;
+    }
+    .roster-view__actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .roster-view__btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 10px 16px; font-weight: 800; text-decoration: none !important;
+      border: 2px solid #d8c8ec; background: #fff; color: var(--secondary-color);
+      --bevel: 8px; clip-path: var(--bevel-clip);
+    }
+    .roster-view__btn--primary {
+      background: var(--secondary-color); color: #fff; border-color: var(--secondary-color);
+    }
+    .roster-view__section { margin-bottom: 40px; }
+    .roster-view__section-title {
+      margin: 0 0 16px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid #e8ddf5;
+      color: var(--secondary-color);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-size: 1rem;
+    }
+    .roster-view__empty {
+      color: #8a6fad;
+      font-style: italic;
+      margin: 0;
+    }
+    .roster-view__grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 18px 14px;
+    }
+    .roster-view__card {
+      text-align: center;
+    }
+    .roster-view__photo {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      object-fit: cover;
+      background: linear-gradient(145deg, #f3ecf9, #e7dcf3);
+      --bevel: 14px;
+      clip-path: var(--bevel-clip);
+      display: block;
+      margin: 0 auto 10px;
+    }
+    .roster-view__name {
+      font-weight: 800;
+      color: #2d2140;
+      font-size: 0.95rem;
+      line-height: 1.25;
+      margin: 0 0 4px;
+    }
+    .roster-view__instrument {
+      margin: 0;
+      color: #7a6496;
+      font-size: 0.82rem;
+      line-height: 1.3;
+    }
+    @media (max-width: 560px) {
+      .roster-view__grid {
+        grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+        gap: 14px 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+<header><%- include("includes/header") %></header>
+
+<main class="roster-view">
+  <div class="roster-view__top">
+    <div>
+      <p class="roster-view__eyebrow">Boise Gems</p>
+      <h1 class="roster-view__title"><%= activeSeason.label %> Roster</h1>
+      <p class="roster-view__sub">
+        <%= activeSeason.ensemble === "independent" ? "Independent" : "Drum & Bugle Corps" %> members for the <%= activeSeason.year %> season.
+      </p>
+    </div>
+    <% if (isAdminPreview && editUrl) { %>
+    <div class="roster-view__actions">
+      <a class="roster-view__btn roster-view__btn--primary" href="<%= editUrl %>">Edit roster</a>
+    </div>
+    <% } %>
+  </div>
+
+  <% sections.forEach(function(sec) {
+    var entries = rosterBySection[sec.key] || [];
+  %>
+  <section class="roster-view__section">
+    <h2 class="roster-view__section-title"><%= sec.label %></h2>
+    <% if (!entries.length) { %>
+    <p class="roster-view__empty">No members in this section yet.</p>
+    <% } else { %>
+    <div class="roster-view__grid">
+      <% entries.forEach(function(m) { %>
+      <article class="roster-view__card">
+        <img class="roster-view__photo" src="<%= m.img ? m.img : '/img/ui/gem.png' %>" alt="<%= m.name %>">
+        <h3 class="roster-view__name"><%= m.name %></h3>
+        <p class="roster-view__instrument"><%= m.instrumentDisplay || m.instrument || sec.label %></p>
+      </article>
+      <% }) %>
+    </div>
+    <% } %>
+  </section>
+  <% }) %>
+</main>
+
+<footer><%- include("includes/footer") %></footer>
+</body>
+</html>

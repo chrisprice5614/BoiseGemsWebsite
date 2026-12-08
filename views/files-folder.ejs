@@ -132,7 +132,7 @@
         </li>
         <% }) %>
       </ul>
-      <p style="margin-top:14px;font-size:0.82rem;"><a href="/admin/season-roster?season=<%= scope === 'indoor' ? '2026-independent' : '2026-corps' %>">Edit season roster</a></p>
+      <p style="margin-top:14px;font-size:0.82rem;"><a href="/admin/season-roster?season=<%= year %>-<%= scope === 'indoor' || scope === 'independent' ? 'independent' : 'corps' %>">Edit season roster</a></p>
     </aside>
     <% } %>
   </div>

@@ -194,6 +194,14 @@ const SYSTEM_ROLES = [
     permissions: staffBase(["view_medical", ...MSG_INDEPENDENT_PERMS.filter((k) => k !== "msg_create_group")]),
   },
   {
+    slug: "roster-manager",
+    name: "Roster manager",
+    description: "Manage season Corps and Independent rosters",
+    requires_mfa: 0,
+    default_program: null,
+    permissions: ["staff_portal", "manage_rosters"],
+  },
+  {
     slug: "caption-head-corps",
     name: "Caption head (Corps)",
     description: "Corps caption leadership",

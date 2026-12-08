@@ -8,18 +8,31 @@
   <link rel="stylesheet" href="/css/files-drive.css">
   <style>
     .roster-admin { max-width: 1200px; margin: 0 auto; padding: 20px 16px 64px; }
-    .roster-admin__head { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; justify-content: space-between; margin-bottom: 24px; }
-    .roster-admin__season-tabs { display: flex; flex-wrap: wrap; gap: 10px; }
+    .roster-admin__head { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; justify-content: space-between; margin-bottom: 20px; }
+    .roster-admin__actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .roster-admin__season-tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
     .roster-admin__season-tab {
       padding: 10px 18px; border: 2px solid #d8c8ec; background: #fff; font-weight: 800;
       color: var(--secondary-color); text-decoration: none !important; --bevel: 8px; clip-path: var(--bevel-clip);
     }
     .roster-admin__season-tab.is-active { background: var(--secondary-color); color: #fff; border-color: var(--secondary-color); }
-    .roster-admin__board { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .roster-admin__toolbar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      margin-bottom: 20px; padding: 14px 16px; background: #fff; border: 1px solid #e8ddf5;
+      --bevel: 12px; clip-path: var(--bevel-clip);
+    }
+    .roster-admin__board { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
     .roster-admin__col { background: #fff; border: 1px solid #e8ddf5; padding: 16px; --bevel: 12px; clip-path: var(--bevel-clip); }
     .roster-admin__col h2 { margin: 0 0 12px; font-size: 1rem; color: var(--secondary-color); text-transform: uppercase; letter-spacing: 0.04em; }
-    .roster-admin__entry { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: start; padding: 10px 0; border-bottom: 1px solid #f0eaf8; }
-    .roster-admin__entry:last-child { border-bottom: none; }
+    .roster-admin__hint { font-size: 0.78rem; color: #8a6fad; margin: -6px 0 10px; }
+    .roster-admin__list { list-style: none; margin: 0; padding: 0; min-height: 8px; }
+    .roster-admin__entry {
+      display: grid; grid-template-columns: 28px 40px 1fr; gap: 10px; align-items: start;
+      padding: 10px 8px; border: 1px solid #f0eaf8; margin-bottom: 8px; background: #faf8fd;
+      cursor: grab; --bevel: 8px; clip-path: var(--bevel-clip);
+    }
+    .roster-admin__entry.is-dragging { opacity: 0.55; }
+    .roster-admin__handle { color: #b29ad0; font-size: 1.1rem; line-height: 40px; user-select: none; text-align: center; }
     .roster-admin__photo { width: 40px; height: 40px; object-fit: cover; --bevel: 6px; clip-path: var(--bevel-clip); background: #eee; }
     .roster-admin__entry-name { font-weight: 800; font-size: 0.9rem; margin-bottom: 6px; }
     .roster-admin__entry form { display: grid; gap: 6px; }
@@ -27,6 +40,12 @@
     .roster-admin__add { margin-top: 14px; padding-top: 14px; border-top: 1px dashed #d8c8ec; }
     .roster-admin__add select, .roster-admin__add input { width: 100%; margin-bottom: 8px; box-sizing: border-box; }
     .roster-admin__empty { font-size: 0.88rem; color: #8a6fad; font-style: italic; margin: 0 0 8px; }
+    .roster-admin__btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .button--ghost {
+      background: #fff; color: var(--secondary-color); border: 2px solid #d8c8ec; text-decoration: none !important;
+      display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; font-weight: 800;
+      --bevel: 8px; clip-path: var(--bevel-clip);
+    }
   </style>
 </head>
 <body>
@@ -37,13 +56,27 @@
   <div class="roster-admin__head">
     <div>
       <h1 style="margin:0 0 6px;color:var(--secondary-color);">Season roster</h1>
-      <p style="margin:0;color:#6b5585;">Assign members to caption, guard, brass, or percussion with positions for the show page.</p>
+      <p style="margin:0;color:#6b5585;">
+        <%= activeSeason.label %> — contracted members are added automatically; you can edit section, instrument, and order.
+      </p>
     </div>
-    <div class="roster-admin__season-tabs">
-      <% seasons.forEach(function(s) { %>
-      <a href="/admin/season-roster?season=<%= s.key %>" class="roster-admin__season-tab<%= s.key === activeSeason.key ? ' is-active' : '' %>"><%= s.label %></a>
-      <% }) %>
+  </div>
+
+  <div class="roster-admin__season-tabs">
+    <% seasons.forEach(function(s) { %>
+    <a href="/admin/season-roster?season=<%= s.key %>" class="roster-admin__season-tab<%= s.key === activeSeason.key ? ' is-active' : '' %>"><%= s.label %></a>
+    <% }) %>
+  </div>
+
+  <div class="roster-admin__toolbar">
+    <div class="roster-admin__btn-row">
+      <a class="button--ghost" href="/admin/season-roster/view?season=<%= encodeURIComponent(activeSeason.key) %>" target="_blank" rel="noopener">View Roster</a>
+      <a class="button--ghost" href="/roster/<%= activeSeason.year %>/<%= activeSeason.ensemble %>" target="_blank" rel="noopener">Public preview</a>
     </div>
+    <form method="POST" action="/admin/season-roster/add-all-contracted" onsubmit="return confirm('Add all currently contracted <%= activeSeason.ensemble === 'independent' ? 'Independent' : 'Corps' %> members for <%= activeSeason.year %> who are not already on this roster?');">
+      <input type="hidden" name="season" value="<%= activeSeason.key %>">
+      <button type="submit">Add all currently contracted for this season</button>
+    </form>
   </div>
 
   <% if (locals.flashMessage) { %>
@@ -53,47 +86,50 @@
   <div class="roster-admin__board">
     <% sections.forEach(function(sec) {
       var entries = rosterBySection[sec.key] || [];
-      var eligible = eligibleBySection[sec.key] || [];
     %>
-    <section class="roster-admin__col">
+    <section class="roster-admin__col" data-section="<%= sec.key %>">
       <h2><%= sec.label %></h2>
+      <p class="roster-admin__hint">Drag to reorder. Same instruments stay grouped when sorted.</p>
       <% if (!entries.length) { %>
-      <p class="roster-admin__empty">No members assigned yet.</p>
+      <p class="roster-admin__empty" data-empty>No members assigned yet.</p>
       <% } %>
-      <% entries.forEach(function(m) { %>
-      <div class="roster-admin__entry">
-        <img class="roster-admin__photo" src="<%= m.img ? m.img : '/img/ui/gem.png' %>" alt="">
-        <div>
-          <div class="roster-admin__entry-name"><%= m.name %></div>
-          <form method="POST" action="/admin/season-roster/<%= m.id %>/update">
-            <input type="hidden" name="season" value="<%= activeSeason.key %>">
-            <input type="text" name="position" value="<%= m.position %>" placeholder="Position" required>
-            <select name="section">
-              <% sections.forEach(function(opt) { %>
-              <option value="<%= opt.key %>"<%= opt.key === sec.key ? ' selected' : '' %>><%= opt.label %></option>
-              <% }) %>
-            </select>
-            <button type="submit" class="button button--small">Save</button>
-          </form>
-          <form method="POST" action="/admin/season-roster/<%= m.id %>/delete" style="margin-top:6px;" onsubmit="return confirm('Remove this member from the roster?');">
-            <input type="hidden" name="season" value="<%= activeSeason.key %>">
-            <button type="submit" class="merch-text-btn" style="padding:0;">Remove</button>
-          </form>
-        </div>
-      </div>
-      <% }) %>
+      <ul class="roster-admin__list" data-roster-list data-section="<%= sec.key %>">
+        <% entries.forEach(function(m) { %>
+        <li class="roster-admin__entry" draggable="true" data-id="<%= m.id %>">
+          <div class="roster-admin__handle" aria-hidden="true">⋮⋮</div>
+          <img class="roster-admin__photo" src="<%= m.img ? m.img : '/img/ui/gem.png' %>" alt="">
+          <div>
+            <div class="roster-admin__entry-name"><%= m.name %></div>
+            <form method="POST" action="/admin/season-roster/<%= m.id %>/update">
+              <input type="hidden" name="season" value="<%= activeSeason.key %>">
+              <input type="text" name="instrument" value="<%= m.instrument %>" placeholder="Instrument" required>
+              <select name="section">
+                <% sections.forEach(function(opt) { %>
+                <option value="<%= opt.key %>"<%= opt.key === sec.key ? ' selected' : '' %>><%= opt.label %></option>
+                <% }) %>
+              </select>
+              <button type="submit" class="button button--small">Save</button>
+            </form>
+            <form method="POST" action="/admin/season-roster/<%= m.id %>/delete" style="margin-top:6px;" onsubmit="return confirm('Remove this member from the roster?');">
+              <input type="hidden" name="season" value="<%= activeSeason.key %>">
+              <button type="submit" class="merch-text-btn" style="padding:0;">Remove</button>
+            </form>
+          </div>
+        </li>
+        <% }) %>
+      </ul>
 
       <div class="roster-admin__add">
         <form method="POST" action="/admin/season-roster/add">
           <input type="hidden" name="season" value="<%= activeSeason.key %>">
           <input type="hidden" name="section" value="<%= sec.key %>">
           <select name="user_id" required>
-            <option value="">Add member...</option>
-            <% eligible.forEach(function(u) { %>
-            <option value="<%= u.id %>"><%= u.label %></option>
+            <option value="">Add member…</option>
+            <% (eligible || []).forEach(function(u) { %>
+            <option value="<%= u.id %>" data-instrument="<%= u.instrument || '' %>"><%= u.label || u.name %></option>
             <% }) %>
           </select>
-          <input type="text" name="position" placeholder="Position (e.g. Trumpet 1, Snare, Flag)" required>
+          <input type="text" name="instrument" placeholder="Instrument (e.g. Trumpet, Snare)">
           <button type="submit">Add to <%= sec.label %></button>
         </form>
       </div>
@@ -103,5 +139,67 @@
 </main>
 
 <footer><%- include("includes/footer") %></footer>
+<script>
+(function () {
+  var seasonKey = <%= JSON.stringify(activeSeason.key) %>;
+  var dragEl = null;
+
+  function saveOrder(list) {
+    var ids = Array.prototype.map.call(list.querySelectorAll("[data-id]"), function (el) {
+      return el.getAttribute("data-id");
+    });
+    fetch("/admin/season-roster/reorder", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({
+        season: seasonKey,
+        section: list.getAttribute("data-section"),
+        ordered_ids: ids
+      })
+    }).catch(function () {});
+  }
+
+  document.querySelectorAll("[data-roster-list]").forEach(function (list) {
+    list.addEventListener("dragstart", function (e) {
+      var item = e.target.closest("[data-id]");
+      if (!item || !list.contains(item)) return;
+      dragEl = item;
+      item.classList.add("is-dragging");
+      e.dataTransfer.effectAllowed = "move";
+      try { e.dataTransfer.setData("text/plain", item.getAttribute("data-id")); } catch (_) {}
+    });
+
+    list.addEventListener("dragend", function () {
+      if (dragEl) dragEl.classList.remove("is-dragging");
+      dragEl = null;
+      saveOrder(list);
+    });
+
+    list.addEventListener("dragover", function (e) {
+      e.preventDefault();
+      var item = e.target.closest("[data-id]");
+      if (!dragEl || !item || item === dragEl || !list.contains(item)) return;
+      var rect = item.getBoundingClientRect();
+      var before = (e.clientY - rect.top) < rect.height / 2;
+      list.insertBefore(dragEl, before ? item : item.nextSibling);
+      var empty = list.parentElement.querySelector("[data-empty]");
+      if (empty) empty.remove();
+    });
+  });
+
+  document.querySelectorAll(".roster-admin__add select[name='user_id']").forEach(function (sel) {
+    sel.addEventListener("change", function () {
+      var opt = sel.options[sel.selectedIndex];
+      var form = sel.closest("form");
+      if (!form || !opt) return;
+      var inst = form.querySelector("input[name='instrument']");
+      if (inst && !inst.value) inst.value = opt.getAttribute("data-instrument") || "";
+    });
+  });
+})();
+</script>
 </body>
 </html>

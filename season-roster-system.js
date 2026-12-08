@@ -55,8 +55,22 @@ function getRosterSeasons(year) {
   const y = Number(year);
   const seasonYear = Number.isFinite(y) && y > 0 ? y : new Date().getFullYear();
   return [
-    { key: `${seasonYear}-corps`, year: seasonYear, ensemble: "corps", label: `${seasonYear} Corps` },
-    { key: `${seasonYear}-independent`, year: seasonYear, ensemble: "independent", label: `${seasonYear} Independent` },
+    {
+      key: `${seasonYear}-corps`,
+      year: seasonYear,
+      ensemble: "corps",
+      label: `${seasonYear} Boise Gems Drum & Bugle Corps`,
+      shortLabel: `${seasonYear} Corps`,
+      programName: "Boise Gems Drum & Bugle Corps",
+    },
+    {
+      key: `${seasonYear}-independent`,
+      year: seasonYear,
+      ensemble: "independent",
+      label: `${seasonYear} Boise Gems Independent`,
+      shortLabel: `${seasonYear} Independent`,
+      programName: "Boise Gems Independent",
+    },
   ];
 }
 

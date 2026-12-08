@@ -64,7 +64,7 @@
 
   <div class="roster-admin__season-tabs">
     <% seasons.forEach(function(s) { %>
-    <a href="/admin/season-roster?season=<%= s.key %>" class="roster-admin__season-tab<%= s.key === activeSeason.key ? ' is-active' : '' %>"><%= s.label %></a>
+    <a href="/admin/season-roster?season=<%= s.key %>" class="roster-admin__season-tab<%= s.key === activeSeason.key ? ' is-active' : '' %>"><%= s.shortLabel || s.label %></a>
     <% }) %>
   </div>
 
@@ -73,7 +73,7 @@
       <a class="button--ghost" href="/admin/season-roster/view?season=<%= encodeURIComponent(activeSeason.key) %>" target="_blank" rel="noopener">View Roster</a>
       <a class="button--ghost" href="/roster/<%= activeSeason.year %>/<%= activeSeason.ensemble %>" target="_blank" rel="noopener">Public preview</a>
     </div>
-    <form method="POST" action="/admin/season-roster/add-all-contracted" onsubmit="return confirm('Add all currently contracted <%= activeSeason.ensemble === 'independent' ? 'Independent' : 'Corps' %> members for <%= activeSeason.year %> who are not already on this roster?');">
+    <form method="POST" action="/admin/season-roster/add-all-contracted" onsubmit="return confirm('Add all currently contracted <%= activeSeason.programName || (activeSeason.ensemble === 'independent' ? 'Boise Gems Independent' : 'Boise Gems Drum & Bugle Corps') %> members for <%= activeSeason.year %> who are not already on this roster?');">
       <input type="hidden" name="season" value="<%= activeSeason.key %>">
       <button type="submit">Add all currently contracted for this season</button>
     </form>

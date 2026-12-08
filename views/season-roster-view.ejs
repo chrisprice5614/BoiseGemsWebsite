@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title><%= activeSeason.label %> Roster | Boise Gems</title>
+  <title><%= activeSeason.programName || activeSeason.label %> Roster | Boise Gems</title>
   <%- include("includes/head") %>
   <style>
     .roster-view {
@@ -108,10 +108,10 @@
 <main class="roster-view">
   <div class="roster-view__top">
     <div>
-      <p class="roster-view__eyebrow">Boise Gems</p>
-      <h1 class="roster-view__title"><%= activeSeason.label %> Roster</h1>
+      <p class="roster-view__eyebrow"><%= activeSeason.year %> Season</p>
+      <h1 class="roster-view__title"><%= activeSeason.programName || activeSeason.label %> Roster</h1>
       <p class="roster-view__sub">
-        <%= activeSeason.ensemble === "independent" ? "Independent" : "Drum & Bugle Corps" %> members for the <%= activeSeason.year %> season.
+        <%= activeSeason.programName || (activeSeason.ensemble === "independent" ? "Boise Gems Independent" : "Boise Gems Drum & Bugle Corps") %> members for the <%= activeSeason.year %> season.
       </p>
     </div>
     <% if (isAdminPreview && editUrl) { %>

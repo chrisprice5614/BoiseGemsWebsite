@@ -3839,15 +3839,53 @@ async function notifyFormAudience(form) {
   return emailed.size;
 }
 
+function sanitizePdfText(text, font) {
+  let s = String(text == null ? "" : text)
+    .replace(/\r\n|\r|\n|\t/g, " ")
+    .replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, " ")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/[\u2010-\u2012]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!s || !font) return s;
+  try {
+    font.encodeText(s);
+    return s;
+  } catch (_) {
+    let out = "";
+    for (const ch of s) {
+      try {
+        font.encodeText(ch);
+        out += ch;
+      } catch (_chErr) {
+        const ascii = ch.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+        if (ascii) {
+          try {
+            font.encodeText(ascii);
+            out += ascii;
+          } catch (_aErr) {}
+        }
+      }
+    }
+    return out.trim();
+  }
+}
+
 async function stampFormPdf(form, fieldValues, meta) {
   const fields = parseFormFields(form);
   if (!form.document_path && !form.pdf_path) return null;
-  const rel = String(form.document_path || form.pdf_path || "").replace(/^\/+/, "");
-  const abs = path.join(__dirname, "public", rel);
-  if (!fs.existsSync(abs)) return null;
+  const rel = String(form.document_path || form.pdf_path || "").trim().replace(/^\/+/, "");
+  let abs = path.join(__dirname, "public", rel);
+  if (!fs.existsSync(abs) && rel.startsWith("public/")) {
+    abs = path.join(__dirname, rel);
+  }
+  if (!fs.existsSync(abs)) {
+    console.error("stampFormPdf: source PDF not found:", abs);
+    return null;
+  }
 
   const bytes = fs.readFileSync(abs);
-  const pdfDoc = await PDFDocument.load(bytes);
+  const pdfDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const signFont = await pdfDoc.embedFont(StandardFonts.HelveticaOblique);
   const pages = pdfDoc.getPages();
@@ -3863,16 +3901,17 @@ async function stampFormPdf(form, fieldValues, meta) {
     const yTop = Math.max(0, Number(field.y) || 0) * height;
     const y = height - yTop - fh;
     const raw = fieldValues && fieldValues[field.id] != null ? String(fieldValues[field.id]) : "";
-    const value = raw.trim();
-    if (!value) continue;
 
     const isSign = field.type === "signature" || field.type === "initials";
     const useFont = isSign ? signFont : font;
+    const value = sanitizePdfText(raw, useFont).slice(0, 200);
+    if (!value) continue;
+
     let size = Math.min(14, Math.max(8, fh * 0.55));
-    const maxWidth = fw - 4;
+    const maxWidth = Math.max(10, fw - 4);
     while (size > 7 && useFont.widthOfTextAtSize(value, size) > maxWidth) size -= 0.5;
 
-    page.drawText(value.slice(0, 200), {
+    page.drawText(value, {
       x: x + 2,
       y: y + Math.max(2, (fh - size) / 2),
       size,
@@ -3883,13 +3922,15 @@ async function stampFormPdf(form, fieldValues, meta) {
   }
 
   // Footer audit line(s) on last page
-  if (meta && (meta.signerName || (meta.signerLines && meta.signerLines.length))) {
+  if (pages.length && meta && (meta.signerName || (meta.signerLines && meta.signerLines.length))) {
     const last = pages[pages.length - 1];
     const lines = Array.isArray(meta.signerLines) && meta.signerLines.length
       ? meta.signerLines
       : [`Signed online by ${meta.signerName} on ${meta.signedAt || new Date().toLocaleString()}`];
     lines.slice(-4).forEach((line, idx) => {
-      last.drawText(String(line).slice(0, 140), {
+      const safeLine = sanitizePdfText(line, font).slice(0, 140);
+      if (!safeLine) return;
+      last.drawText(safeLine, {
         x: 24,
         y: 16 + idx * 11,
         size: 8,
@@ -3899,7 +3940,7 @@ async function stampFormPdf(form, fieldValues, meta) {
     });
   }
 
-  const outBytes = await pdfDoc.save();
+  const outBytes = await pdfDoc.save({ updateFieldAppearances: false });
   const outName = generateCustomFilename() + ".pdf";
   const outDir = path.join(__dirname, "private", "pdf");
   fs.mkdirSync(outDir, { recursive: true });
@@ -5086,6 +5127,12 @@ app.post("/upload-form-parent/:id/:child", mustBeParent, pdfUploadSecure.single(
     });
   } catch (err) {
     console.error("upload-form-parent failed:", err);
+    opsSystem.logApplicationError(db, {
+      message: `upload-form-parent failed: ${err && err.message ? err.message : "unknown"}`,
+      detail: err && (err.stack || err.message) ? String(err.stack || err.message) : String(err),
+      statusCode: 500,
+      req,
+    });
     req.session.flashMessage = "Could not save the form. Please try again.";
     return res.redirect(`/upload-form-parent/${documentId}/${userId}`);
   }
@@ -5147,6 +5194,12 @@ app.post("/upload-form/:id", mustBeMember, pdfUploadSecure.single("document_path
     });
   } catch (err) {
     console.error("upload-form failed:", err);
+    opsSystem.logApplicationError(db, {
+      message: `upload-form failed: ${err && err.message ? err.message : "unknown"}`,
+      detail: err && (err.stack || err.message) ? String(err.stack || err.message) : String(err),
+      statusCode: 500,
+      req,
+    });
     req.session.flashMessage = "Could not save the form. Please try again.";
     return res.redirect(`/upload-form/${documentId}`);
   }
@@ -5984,6 +6037,12 @@ app.post(
           signerLines: signerLinesFromLog(signersLog),
         });
         if (!stamped) {
+          opsSystem.logApplicationError(db, {
+            message: "stampContractPdf returned null",
+            detail: `ensemble=${ensemble} contractId=${contractExtension.id} pdf_path=${contractPdf && contractPdf.pdf_path}`,
+            statusCode: 500,
+            req,
+          });
           req.session.flashMessage =
             "Could not generate your signed contract. Please try again or contact staff.";
           return res.redirect(`/sign-contract/${contractExtension.id}`);
@@ -5991,6 +6050,12 @@ app.post(
         contractFilePath = path.join("private", "pdf", path.basename(stamped));
       } catch (err) {
         console.error("stampContractPdf failed:", err);
+        opsSystem.logApplicationError(db, {
+          message: `stampContractPdf failed: ${err && err.message ? err.message : "unknown"}`,
+          detail: err && (err.stack || err.message) ? String(err.stack || err.message) : String(err),
+          statusCode: 500,
+          req,
+        });
         req.session.flashMessage =
           "Could not generate your signed contract. Please try again or contact staff.";
         return res.redirect(`/sign-contract/${contractExtension.id}`);
